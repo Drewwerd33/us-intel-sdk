@@ -1,7 +1,7 @@
 {
   "name": "us-intel-sdk",
-  "version": "1.0.0",
-  "description": "Zero-dependency TypeScript & Python SDK for the 7-Worker US Public Data Intel API Suite + 1-URL MCP Gateway",
+  "version": "1.1.0",
+  "description": "Zero-dependency TypeScript & Python SDK for the 8-Worker US Public Data Intel API Suite + 1-URL MCP Gateway",
   "type": "module",
   "exports": {
     ".": "./ts/index.ts"

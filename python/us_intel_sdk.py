@@ -1,4 +1,4 @@
-"""Zero-dependency Python 3 client for the US Public Data Intel API Suite (7 Cloudflare Workers + 1-URL MCP Gateway)."""
+"""Zero-dependency Python 3 client for the US Public Data Intel API Suite (8 Cloudflare Workers + 1-URL MCP Gateway)."""
 
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ DEFAULT_BASE_URLS: Dict[str, str] = {
     "devOss": "https://us-dev-oss-intel-api.usb2bintel.workers.dev",
     "geoClimate": "https://us-geo-climate-intel-api.usb2bintel.workers.dev",
     "transportEnergy": "https://us-transport-energy-intel-api.usb2bintel.workers.dev",
+    "agriFoodCommerce": "https://us-agri-food-commerce-intel-api.usb2bintel.workers.dev",
     "mcpGateway": "https://mcp-gateway.usb2bintel.workers.dev",
 }
 
@@ -99,6 +100,14 @@ class _TransportEnergy(_Namespace):
     def space_weather(self, **params: Any) -> Dict[str, Any]: return self._get("/v1/noaa/space-weather", params)
 
 
+class _AgriFoodCommerce(_Namespace):
+    def fda_food_recalls(self, **params: Any) -> Dict[str, Any]: return self._get("/v1/fda/food-recalls", params)
+    def fda_food_events(self, **params: Any) -> Dict[str, Any]: return self._get("/v1/fda/food-events", params)
+    def fda_animal_vet_events(self, **params: Any) -> Dict[str, Any]: return self._get("/v1/fda/animal-vet-events", params)
+    def food_barcode(self, **params: Any) -> Dict[str, Any]: return self._get("/v1/food/barcode", params)
+    def fx_rates(self, **params: Any) -> Dict[str, Any]: return self._get("/v1/fx/rates", params)
+
+
 class UsIntelClient:
     def __init__(
         self,
@@ -113,7 +122,7 @@ class UsIntelClient:
         self.retry_delay = retry_delay
         self.headers = {
             "Accept": "application/json",
-            "User-Agent": "us-intel-sdk-python/1.0.0",
+            "User-Agent": "us-intel-sdk-python/1.1.0",
         }
         if api_key:
             self.headers["X-API-Key"] = api_key
@@ -126,6 +135,7 @@ class UsIntelClient:
         self.dev_oss = _DevOss(self, "devOss")
         self.geo_climate = _GeoClimate(self, "geoClimate")
         self.transport_energy = _TransportEnergy(self, "transportEnergy")
+        self.agri_food_commerce = _AgriFoodCommerce(self, "agriFoodCommerce")
 
     def get(self, worker: str, path: str, params: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         base = self.urls[worker].rstrip("/")

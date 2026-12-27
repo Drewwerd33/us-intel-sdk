@@ -4,7 +4,10 @@ import { UsIntelClient } from "./index.ts";
 const client = new UsIntelClient({ timeoutMs: 20_000, retries: 2 });
 
 async function run() {
-  console.log("Running TypeScript zero-dependency live smoke tests across all 7 Workers + MCP Gateway...");
+  const fx = await client.agriFoodCommerce.fxRates({ base: "USD", symbols: "EUR,GBP", amount: 100 });
+if (!fx.ok || !fx.data) throw new Error("agriFoodCommerce.fxRates failed");
+console.log("PASS agriFoodCommerce.fxRates");
+console.log("Running TypeScript zero-dependency live smoke tests across all 7 Workers + MCP Gateway...");
   const [b2b, legal, macro, science, devOss, geo, transport, mcp] = await Promise.all([
     client.b2b.federalRegister({ q: "artificial intelligence", limit: 1 }),
     client.legal.cpscRecalls({ limit: 1 }),

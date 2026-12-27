@@ -1,5 +1,5 @@
 /**
- * Zero-dependency TypeScript client for the US Public Data Intel API Suite (7 Cloudflare Workers + 1-URL MCP Gateway).
+ * Zero-dependency TypeScript client for the US Public Data Intel API Suite (8 Cloudflare Workers + 1-URL MCP Gateway).
  * Works in Node 20+, Deno, Bun, Cloudflare Workers, and modern browsers using native fetch.
  */
 
@@ -20,6 +20,7 @@ export type WorkerKey =
   | "devOss"
   | "geoClimate"
   | "transportEnergy"
+  | "agriFoodCommerce"
   | "mcpGateway";
 
 export const DEFAULT_BASE_URLS: Record<WorkerKey, string> = {
@@ -30,6 +31,7 @@ export const DEFAULT_BASE_URLS: Record<WorkerKey, string> = {
   devOss: "https://us-dev-oss-intel-api.usb2bintel.workers.dev",
   geoClimate: "https://us-geo-climate-intel-api.usb2bintel.workers.dev",
   transportEnergy: "https://us-transport-energy-intel-api.usb2bintel.workers.dev",
+  agriFoodCommerce: "https://us-agri-food-commerce-intel-api.usb2bintel.workers.dev",
   mcpGateway: "https://mcp-gateway.usb2bintel.workers.dev",
 };
 
@@ -195,6 +197,14 @@ export class UsIntelClient {
     faaAirportStatus: (p?: QueryParams) => this.get("transportEnergy", "/v1/faa/airport-status", p),
     liveFlights: (p?: QueryParams) => this.get("transportEnergy", "/v1/opensky/flights", p),
     spaceWeather: (p?: QueryParams) => this.get("transportEnergy", "/v1/noaa/space-weather", p),
+  };
+
+  readonly agriFoodCommerce = {
+    fdaFoodRecalls: (p?: QueryParams) => this.get("agriFoodCommerce", "/v1/fda/food-recalls", p),
+    fdaFoodEvents: (p?: QueryParams) => this.get("agriFoodCommerce", "/v1/fda/food-events", p),
+    fdaAnimalVetEvents: (p?: QueryParams) => this.get("agriFoodCommerce", "/v1/fda/animal-vet-events", p),
+    foodBarcode: (p?: QueryParams) => this.get("agriFoodCommerce", "/v1/food/barcode", p),
+    fxRates: (p?: QueryParams) => this.get("agriFoodCommerce", "/v1/fx/rates", p),
   };
 }
 
