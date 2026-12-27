@@ -1,0 +1,181 @@
+"""Zero-dependency Python 3 client for the US Public Data Intel API Suite (7 Cloudflare Workers + 1-URL MCP Gateway)."""
+
+from __future__ import annotations
+
+import json
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from typing import Any, Dict, Optional
+
+DEFAULT_BASE_URLS: Dict[str, str] = {
+    "b2b": "https://us-b2b-intel-api.usb2bintel.workers.dev",
+    "legal": "https://us-legal-intel-api.usb2bintel.workers.dev",
+    "macro": "https://us-macro-intel-api.usb2bintel.workers.dev",
+    "science": "https://us-science-health-intel-api.usb2bintel.workers.dev",
+    "devOss": "https://us-dev-oss-intel-api.usb2bintel.workers.dev",
+    "geoClimate": "https://us-geo-climate-intel-api.usb2bintel.workers.dev",
+    "transportEnergy": "https://us-transport-energy-intel-api.usb2bintel.workers.dev",
+    "mcpGateway": "https://mcp-gateway.usb2bintel.workers.dev",
+}
+
+
+class UsIntelError(RuntimeError):
+    def __init__(self, message: str, status: int, url: str, body: str = "") -> None:
+        super().__init__(message)
+        self.status = status
+        self.url = url
+        self.body = body
+
+
+class _Namespace:
+    def __init__(self, client: "UsIntelClient", worker: str) -> None:
+        self._client = client
+        self._worker = worker
+
+    def _get(self, path: str, params: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        return self._client.get(self._worker, path, params)
+
+
+class _B2B(_Namespace):
+    def form_d(self, **params: Any) -> Dict[str, Any]: return self._get("/v1/sec/form-d", params)
+    def sec_8k(self, **params: Any) -> Dict[str, Any]: return self._get("/v1/sec/8k", params)
+    def sec_13f(self, **params: Any) -> Dict[str, Any]: return self._get("/v1/sec/13f", params)
+    def contracts(self, **params: Any) -> Dict[str, Any]: return self._get("/v1/usaspending/contracts", params)
+    def ats_jobs(self, **params: Any) -> Dict[str, Any]: return self._get("/v1/ats/jobs", params)
+    def fda_recalls(self, **params: Any) -> Dict[str, Any]: return self._get("/v1/fda/recalls", params)
+    def federal_register(self, **params: Any) -> Dict[str, Any]: return self._get("/v1/federal-register/documents", params)
+    def clinical_trials(self, **params: Any) -> Dict[str, Any]: return self._get("/v1/clinical-trials", params)
+    def form4_transactions(self, **params: Any) -> Dict[str, Any]: return self._get("/v1/sec/form4-transactions", params)
+    def insider_trades(self, **params: Any) -> Dict[str, Any]: return self._get("/v1/sec/insider-trades", params)
+
+
+class _Legal(_Namespace):
+    def doj_press_releases(self, **params: Any) -> Dict[str, Any]: return self._get("/v1/doj/press-releases", params)
+    def cfpb_complaints(self, **params: Any) -> Dict[str, Any]: return self._get("/v1/cfpb/complaints", params)
+    def cpsc_recalls(self, **params: Any) -> Dict[str, Any]: return self._get("/v1/cpsc/recalls", params)
+    def federal_register_rules(self, **params: Any) -> Dict[str, Any]: return self._get("/v1/federal-register/rules", params)
+    def fda_enforcement(self, **params: Any) -> Dict[str, Any]: return self._get("/v1/fda/enforcement", params)
+
+
+class _Macro(_Namespace):
+    def treasury_debt(self, **params: Any) -> Dict[str, Any]: return self._get("/v1/treasury/debt", params)
+    def treasury_rates(self, **params: Any) -> Dict[str, Any]: return self._get("/v1/treasury/rates", params)
+    def fdic_banks(self, **params: Any) -> Dict[str, Any]: return self._get("/v1/fdic/banks", params)
+    def sec_company_facts(self, **params: Any) -> Dict[str, Any]: return self._get("/v1/sec/company-facts", params)
+    def worldbank_indicators(self, **params: Any) -> Dict[str, Any]: return self._get("/v1/worldbank/indicators", params)
+
+
+class _Science(_Namespace):
+    def pubmed(self, **params: Any) -> Dict[str, Any]: return self._get("/v1/pubmed/search", params)
+    def openalex(self, **params: Any) -> Dict[str, Any]: return self._get("/v1/openalex/works", params)
+    def clinical_trials(self, **params: Any) -> Dict[str, Any]: return self._get("/v1/clinical-trials/search", params)
+    def npi_providers(self, **params: Any) -> Dict[str, Any]: return self._get("/v1/npi/providers", params)
+    def biorxiv(self, **params: Any) -> Dict[str, Any]: return self._get("/v1/biorxiv/preprints", params)
+
+
+class _DevOss(_Namespace):
+    def nvd_cves(self, **params: Any) -> Dict[str, Any]: return self._get("/v1/nvd/cves", params)
+    def npm_package(self, **params: Any) -> Dict[str, Any]: return self._get("/v1/npm/package", params)
+    def pypi_package(self, **params: Any) -> Dict[str, Any]: return self._get("/v1/pypi/package", params)
+    def crates(self, **params: Any) -> Dict[str, Any]: return self._get("/v1/crates/search", params)
+    def dockerhub(self, **params: Any) -> Dict[str, Any]: return self._get("/v1/dockerhub/search", params)
+
+
+class _GeoClimate(_Namespace):
+    def nws_alerts(self, **params: Any) -> Dict[str, Any]: return self._get("/v1/nws/alerts", params)
+    def usgs_earthquakes(self, **params: Any) -> Dict[str, Any]: return self._get("/v1/usgs/earthquakes", params)
+    def fema_disasters(self, **params: Any) -> Dict[str, Any]: return self._get("/v1/fema/disasters", params)
+    def weather_forecast(self, **params: Any) -> Dict[str, Any]: return self._get("/v1/weather/forecast", params)
+    def census_geocode(self, **params: Any) -> Dict[str, Any]: return self._get("/v1/census/geocode", params)
+
+
+class _TransportEnergy(_Namespace):
+    def nhtsa_recalls(self, **params: Any) -> Dict[str, Any]: return self._get("/v1/nhtsa/recalls", params)
+    def decode_vin(self, **params: Any) -> Dict[str, Any]: return self._get("/v1/nhtsa/vin", params)
+    def faa_airport_status(self, **params: Any) -> Dict[str, Any]: return self._get("/v1/faa/airport-status", params)
+    def live_flights(self, **params: Any) -> Dict[str, Any]: return self._get("/v1/opensky/flights", params)
+    def space_weather(self, **params: Any) -> Dict[str, Any]: return self._get("/v1/noaa/space-weather", params)
+
+
+class UsIntelClient:
+    def __init__(
+        self,
+        timeout: float = 15.0,
+        retries: int = 2,
+        retry_delay: float = 0.4,
+        api_key: Optional[str] = None,
+        base_urls: Optional[Dict[str, str]] = None,
+    ) -> None:
+        self.timeout = timeout
+        self.retries = retries
+        self.retry_delay = retry_delay
+        self.headers = {
+            "Accept": "application/json",
+            "User-Agent": "us-intel-sdk-python/1.0.0",
+        }
+        if api_key:
+            self.headers["X-API-Key"] = api_key
+        self.urls = {**DEFAULT_BASE_URLS, **(base_urls or {})}
+
+        self.b2b = _B2B(self, "b2b")
+        self.legal = _Legal(self, "legal")
+        self.macro = _Macro(self, "macro")
+        self.science = _Science(self, "science")
+        self.dev_oss = _DevOss(self, "devOss")
+        self.geo_climate = _GeoClimate(self, "geoClimate")
+        self.transport_energy = _TransportEnergy(self, "transportEnergy")
+
+    def get(self, worker: str, path: str, params: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        base = self.urls[worker].rstrip("/")
+        clean = {k: str(v) for k, v in (params or {}).items() if v is not None and v != ""}
+        qs = urllib.parse.urlencode(clean)
+        url = f"{base}{path}?{qs}" if qs else f"{base}{path}"
+        return self._request(url, method="GET")
+
+    def mcp_call(self, tool_name: str, arguments: Optional[Dict[str, Any]] = None) -> Any:
+        url = f"{self.urls['mcpGateway'].rstrip('/')}/mcp"
+        payload = json.dumps({
+            "jsonrpc": "2.0",
+            "id": int(time.time() * 1000),
+            "method": "tools/call",
+            "params": {"name": tool_name, "arguments": arguments or {}},
+        }).encode("utf-8")
+        rpc = self._request(url, method="POST", data=payload, extra_headers={"Content-Type": "application/json"})
+        if "error" in rpc:
+            raise UsIntelError(f"MCP error: {rpc['error']}", 400, url)
+        content = rpc.get("result", {}).get("content", [])
+        if content and isinstance(content[0], dict) and "text" in content[0]:
+            try:
+                return json.loads(content[0]["text"])
+            except json.JSONDecodeError:
+                return content[0]["text"]
+        return rpc.get("result")
+
+    def _request(
+        self,
+        url: str,
+        method: str = "GET",
+        data: Optional[bytes] = None,
+        extra_headers: Optional[Dict[str, str]] = None,
+    ) -> Dict[str, Any]:
+        headers = {**self.headers, **(extra_headers or {})}
+        last_err: Optional[Exception] = None
+        for attempt in range(self.retries + 1):
+            req = urllib.request.Request(url, data=data, headers=headers, method=method)
+            try:
+                with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+                    return json.loads(resp.read().decode("utf-8"))
+            except urllib.error.HTTPError as err:
+                body = err.read().decode("utf-8", errors="replace")[:500]
+                if err.code in (429, 500, 502, 503, 504) and attempt < self.retries:
+                    time.sleep(self.retry_delay * (attempt + 1))
+                    continue
+                raise UsIntelError(f"HTTP {err.code} for {url}", err.code, url, body) from err
+            except Exception as err:
+                last_err = err
+                if attempt < self.retries:
+                    time.sleep(self.retry_delay * (attempt + 1))
+                    continue
+        raise last_err if last_err else RuntimeError(f"Request failed: {url}")
