@@ -209,3 +209,115 @@ export class UsIntelClient {
 }
 
 export default UsIntelClient;
+
+// ---------------------------------------------------------------------------
+// v1.2.0: OpenAI + Anthropic tool-schema exporters (live tools/list from the gateway)
+// ---------------------------------------------------------------------------
+
+export interface McpToolDefinition {
+  name: string;
+  description?: string;
+  inputSchema?: Record<string, unknown>;
+  [key: string]: unknown;
+}
+
+/** OpenAI Chat Completions function-calling tool. */
+export interface OpenAITool {
+  type: "function";
+  function: {
+    name: string;
+    description: string;
+    parameters: Record<string, unknown>;
+  };
+}
+
+/** Anthropic Messages API tool. */
+export interface AnthropicTool {
+  name: string;
+  description: string;
+  input_schema: Record<string, unknown>;
+}
+
+export interface ToolExportOptions extends ClientOptions {
+  /** Override the gateway MCP endpoint (default: https://mcp-gateway.usb2bintel.workers.dev/mcp). */
+  gatewayUrl?: string;
+  fetchImpl?: typeof fetch;
+}
+
+export const DEFAULT_MCP_GATEWAY_URL = `${DEFAULT_BASE_URLS.mcpGateway}/mcp`;
+
+function normalizeSchema(schema: Record<string, unknown> | undefined): Record<string, unknown> {
+  const s: Record<string, unknown> = { ...(schema ?? {}) };
+  if (s.type !== "object") s.type = "object";
+  if (!s.properties || typeof s.properties !== "object") s.properties = {};
+  // Provider APIs reject JSON Schema meta keywords they do not use.
+  delete s.$schema;
+  return s;
+}
+
+/** Fetch the live MCP `tools/list` from the 1-URL gateway. */
+export async function fetchGatewayTools(options: ToolExportOptions = {}): Promise<McpToolDefinition[]> {
+  const url = options.gatewayUrl ?? `${(options.baseUrls?.mcpGateway ?? DEFAULT_BASE_URLS.mcpGateway).replace(/\/$/, "")}/mcp`;
+  const doFetch = options.fetchImpl ?? fetch;
+  const retries = options.retries ?? 2;
+  let lastErr: unknown;
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      const res = await doFetch(url, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json, text/event-stream",
+          ...(options.apiKey ? { "X-API-Key": options.apiKey } : {}),
+          ...(options.headers ?? {}),
+        },
+        body: JSON.stringify({ jsonrpc: "2.0", id: Date.now(), method: "tools/list" }),
+        signal: AbortSignal.timeout(options.timeoutMs ?? 15_000),
+      });
+      if (!res.ok) throw new UsIntelError(`tools/list failed (HTTP ${res.status})`, res.status, url, await res.text());
+      const text = await res.text();
+      // Streamable HTTP may answer as SSE ("data: {...}").
+      const jsonText = text.trimStart().startsWith("{")
+        ? text
+        : text.split(/\r?\n/).filter((l) => l.startsWith("data:")).map((l) => l.slice(5).trim()).join("");
+      const rpc = JSON.parse(jsonText) as { result?: { tools?: McpToolDefinition[] }; error?: { message?: string } };
+      if (rpc.error) throw new UsIntelError(`MCP error: ${rpc.error.message ?? "unknown"}`, 400, url);
+      const tools = rpc.result?.tools;
+      if (!Array.isArray(tools)) throw new UsIntelError("tools/list returned no tools array", 502, url);
+      return tools;
+    } catch (err) {
+      lastErr = err;
+      if (attempt < retries) await new Promise((r) => setTimeout(r, (options.retryDelayMs ?? 400) * (attempt + 1)));
+    }
+  }
+  throw lastErr;
+}
+
+export function toOpenAITools(tools: McpToolDefinition[]): OpenAITool[] {
+  return tools.map((t) => ({
+    type: "function",
+    function: {
+      name: t.name,
+      description: t.description ?? "",
+      parameters: normalizeSchema(t.inputSchema),
+    },
+  }));
+}
+
+export function toAnthropicTools(tools: McpToolDefinition[]): AnthropicTool[] {
+  return tools.map((t) => ({
+    name: t.name,
+    description: t.description ?? "",
+    input_schema: normalizeSchema(t.inputSchema),
+  }));
+}
+
+/** Live OpenAI function-calling tools array (pass directly as `tools` to chat.completions.create). */
+export async function exportOpenAITools(options: ToolExportOptions = {}): Promise<OpenAITool[]> {
+  return toOpenAITools(await fetchGatewayTools(options));
+}
+
+/** Live Anthropic tools array (pass directly as `tools` to messages.create). */
+export async function exportAnthropicTools(options: ToolExportOptions = {}): Promise<AnthropicTool[]> {
+  return toAnthropicTools(await fetchGatewayTools(options));
+}

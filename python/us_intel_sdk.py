@@ -7,7 +7,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 DEFAULT_BASE_URLS: Dict[str, str] = {
     "b2b": "https://us-b2b-intel-api.usb2bintel.workers.dev",
@@ -189,3 +189,101 @@ class UsIntelClient:
                     time.sleep(self.retry_delay * (attempt + 1))
                     continue
         raise last_err if last_err else RuntimeError(f"Request failed: {url}")
+
+
+# ---------------------------------------------------------------------------
+# v1.2.0: OpenAI + Anthropic tool-schema exporters (live tools/list from the gateway)
+# ---------------------------------------------------------------------------
+
+DEFAULT_MCP_GATEWAY_URL = DEFAULT_BASE_URLS["mcpGateway"] + "/mcp"
+
+
+def _normalize_schema(schema: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    s: Dict[str, Any] = dict(schema or {})
+    if s.get("type") != "object":
+        s["type"] = "object"
+    if not isinstance(s.get("properties"), dict):
+        s["properties"] = {}
+    s.pop("$schema", None)
+    return s
+
+
+def fetch_gateway_tools(
+    gateway_url: Optional[str] = None,
+    timeout: float = 15.0,
+    retries: int = 2,
+    api_key: Optional[str] = None,
+) -> List[Dict[str, Any]]:
+    """Fetch the live MCP ``tools/list`` from the 1-URL gateway."""
+    url = gateway_url or DEFAULT_MCP_GATEWAY_URL
+    payload = json.dumps({"jsonrpc": "2.0", "id": int(time.time() * 1000), "method": "tools/list"}).encode("utf-8")
+    headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json, text/event-stream",
+        "User-Agent": "us-intel-sdk-python/1.2.0",
+    }
+    if api_key:
+        headers["X-API-Key"] = api_key
+    last_err: Optional[Exception] = None
+    for attempt in range(retries + 1):
+        try:
+            req = urllib.request.Request(url, data=payload, headers=headers, method="POST")
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                text = resp.read().decode("utf-8")
+            if not text.lstrip().startswith("{"):
+                text = "".join(l[5:].strip() for l in text.splitlines() if l.startswith("data:"))
+            rpc = json.loads(text)
+            if "error" in rpc:
+                raise UsIntelError(f"MCP error: {rpc['error']}", 400, url)
+            tools = rpc.get("result", {}).get("tools")
+            if not isinstance(tools, list):
+                raise UsIntelError("tools/list returned no tools array", 502, url)
+            return tools
+        except urllib.error.HTTPError as e:
+            last_err = UsIntelError(f"tools/list failed (HTTP {e.code})", e.code, url)
+        except Exception as e:  # noqa: BLE001 - retried below
+            last_err = e
+        if attempt < retries:
+            time.sleep(0.4 * (attempt + 1))
+    assert last_err is not None
+    raise last_err
+
+
+def to_openai_tools(tools: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    return [
+        {
+            "type": "function",
+            "function": {
+                "name": t["name"],
+                "description": t.get("description") or "",
+                "parameters": _normalize_schema(t.get("inputSchema")),
+            },
+        }
+        for t in tools
+    ]
+
+
+def to_anthropic_tools(tools: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    return [
+        {
+            "name": t["name"],
+            "description": t.get("description") or "",
+            "input_schema": _normalize_schema(t.get("inputSchema")),
+        }
+        for t in tools
+    ]
+
+
+def export_openai_tools(gateway_url: Optional[str] = None, **kwargs: Any) -> List[Dict[str, Any]]:
+    """Live OpenAI function-calling ``tools`` array (Chat Completions format)."""
+    return to_openai_tools(fetch_gateway_tools(gateway_url, **kwargs))
+
+
+def export_anthropic_tools(gateway_url: Optional[str] = None, **kwargs: Any) -> List[Dict[str, Any]]:
+    """Live Anthropic Messages API ``tools`` array."""
+    return to_anthropic_tools(fetch_gateway_tools(gateway_url, **kwargs))
+
+
+# camelCase aliases matching the TypeScript SDK names
+exportOpenAITools = export_openai_tools
+exportAnthropicTools = export_anthropic_tools

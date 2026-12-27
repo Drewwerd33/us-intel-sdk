@@ -1,6 +1,6 @@
 # US Public Data Intel SDK (TypeScript + Python)
 
-Zero-dependency TypeScript (native `fetch`) and Python 3 (stdlib `urllib.request`) client SDK covering all **7 live Cloudflare Workers (40 endpoints)** plus the **1-URL Unified MCP Gateway**:
+Zero-dependency TypeScript (native `fetch`) and Python 3 (stdlib `urllib.request`) client SDK covering all **8 live Cloudflare Workers** plus the **1-URL Unified MCP Gateway**:
 
 | Namespace (TS / Py) | Live Worker | Highlights |
 |---|---|---|
@@ -11,7 +11,7 @@ Zero-dependency TypeScript (native `fetch`) and Python 3 (stdlib `urllib.request
 | `devOss` / `dev_oss` | `us-dev-oss-intel-api.usb2bintel.workers.dev` | NIST NVD CVEs, npm, PyPI, crates.io, Docker Hub |
 | `geoClimate` / `geo_climate` | `us-geo-climate-intel-api.usb2bintel.workers.dev` | NOAA NWS Alerts, USGS Earthquakes, FEMA Disasters, NWS Forecast, US Census Geocoder |
 | `transportEnergy` / `transport_energy` | `us-transport-energy-intel-api.usb2bintel.workers.dev` | NHTSA Recalls & VIN Decoder, FAA NAS Airport Status, Live ADS-B Flights, NOAA SWPC Space Weather |
-| `mcpCall()` / `mcp_call()` | `mcp-gateway.usb2bintel.workers.dev/mcp` | Single-URL Streamable HTTP MCP Gateway routing to all 40 live tools |
+| `mcpCall()` / `mcp_call()` | `mcp-gateway.usb2bintel.workers.dev/mcp` | Single-URL Streamable HTTP MCP Gateway routing to all 45 live tools |
 
 ## TypeScript Quickstart (Node 20+ / Deno / Bun / Workers)
 
@@ -43,3 +43,27 @@ npm test
 node --experimental-strip-types ts/smoke.ts
 python3 python/smoke.py
 ```
+
+## OpenAI & Anthropic Tool Schemas (v1.2.0)
+
+Fetch the live `tools/list` from the 1-URL gateway (`https://mcp-gateway.usb2bintel.workers.dev/mcp`, 45 tools) and get a ready-to-use `tools` array.
+
+```ts
+import { exportOpenAITools, exportAnthropicTools } from "./ts/index.ts";
+
+const openaiTools = await exportOpenAITools();       // [{ type: "function", function: { name, description, parameters } }]
+const anthropicTools = await exportAnthropicTools(); // [{ name, description, input_schema }]
+// openai.chat.completions.create({ model, messages, tools: openaiTools })
+// anthropic.messages.create({ model, max_tokens, messages, tools: anthropicTools })
+```
+
+```python
+from us_intel_sdk import export_openai_tools, export_anthropic_tools
+
+openai_tools = export_openai_tools()
+anthropic_tools = export_anthropic_tools()
+```
+
+When the model returns a tool call, execute it with `client.mcpCall(name, args)` / `client.mcp_call(name, args)`.
+
+Exporter smoke tests: `npm run test:tools`.
