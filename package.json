@@ -1,7 +1,7 @@
 {
   "name": "us-intel-sdk",
-  "version": "1.2.0",
-  "description": "Zero-dependency TypeScript & Python SDK for the 8-Worker US Public Data Intel API Suite + 1-URL MCP Gateway, with OpenAI and Anthropic tool-schema exporters",
+  "version": "1.2.1",
+  "description": "Zero-dependency TypeScript & Python SDK for the 8-Worker US Public Data Intel API Suite + 1-URL MCP Gateway, with OpenAI and Anthropic tool-schema exporters and a dispatchToolCall helper for agent loops",
   "type": "module",
   "exports": {
     ".": "./ts/index.ts"
@@ -9,9 +9,10 @@
   "scripts": {
     "test:ts": "node --experimental-strip-types ts/smoke.ts",
     "test:py": "python3 python/smoke.py",
-    "test": "npm run test:ts && npm run test:py && npm run test:tools",
+    "test": "npm run test:ts && npm run test:py && npm run test:tools && npm run test:dispatch",
     "test:tools": "node --experimental-strip-types ts/smoke_tools.ts && python3 python/smoke_tools.py",
-    "pack:check": "npm pack --dry-run"
+    "pack:check": "npm pack --dry-run",
+    "test:dispatch": "node --experimental-strip-types ts/smoke_dispatch.ts && python3 python/smoke_dispatch.py"
   },
   "license": "MIT",
   "files": [

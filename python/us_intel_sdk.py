@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import time
 import urllib.error
 import urllib.parse
@@ -287,3 +288,48 @@ def export_anthropic_tools(gateway_url: Optional[str] = None, **kwargs: Any) -> 
 # camelCase aliases matching the TypeScript SDK names
 exportOpenAITools = export_openai_tools
 exportAnthropicTools = export_anthropic_tools
+
+
+# ---------------------------------------------------------------------------
+# v1.2.1: dispatch_tool_call - execute an OpenAI / Anthropic tool call via the gateway
+# ---------------------------------------------------------------------------
+
+def _coerce_tool_arguments(args: Any) -> Dict[str, Any]:
+    """Accept a dict, or the raw JSON string OpenAI returns in tool_call.function.arguments."""
+    if args is None or args == "":
+        return {}
+    value = args
+    if isinstance(args, (str, bytes)):
+        try:
+            value = json.loads(args)
+        except ValueError as err:
+            raise UsIntelError("Tool call arguments are not valid JSON", 400, DEFAULT_MCP_GATEWAY_URL) from err
+    if not isinstance(value, dict):
+        raise UsIntelError("Tool call arguments must be a JSON object", 400, DEFAULT_MCP_GATEWAY_URL)
+    return value
+
+
+def dispatch_tool_call(
+    name: str,
+    args: Any = None,
+    gateway_url: Optional[str] = None,
+    **kwargs: Any,
+) -> Any:
+    """Execute any tool exported by export_openai_tools() / export_anthropic_tools().
+
+    Calls ``tools/call`` on the 1-URL MCP Gateway
+    (https://mcp-gateway.usb2bintel.workers.dev/mcp). ``args`` may be a dict
+    (Anthropic ``tool_use.input``) or the JSON string OpenAI returns in
+    ``tool_call.function.arguments``. Returns the parsed tool result.
+    """
+    if not isinstance(name, str) or not name.strip():
+        raise UsIntelError("dispatch_tool_call requires a tool name", 400, DEFAULT_MCP_GATEWAY_URL)
+    parsed = _coerce_tool_arguments(args)
+    if gateway_url:
+        base_urls = dict(kwargs.pop("base_urls", None) or {})
+        base_urls["mcpGateway"] = re.sub(r"/mcp/?$", "", gateway_url)
+        kwargs["base_urls"] = base_urls
+    return UsIntelClient(**kwargs).mcp_call(name.strip(), parsed)
+
+
+dispatchToolCall = dispatch_tool_call

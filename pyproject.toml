@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "us-intel-sdk"
-version = "1.2.0"
+version = "1.2.1"
 description = "Zero-dependency Python client for the 8-Worker US Public Data Intel API Suite + 1-URL MCP Gateway, with OpenAI and Anthropic tool-schema exporters"
 readme = "README.md"
 requires-python = ">=3.9"

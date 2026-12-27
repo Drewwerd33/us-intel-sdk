@@ -321,3 +321,54 @@ export async function exportOpenAITools(options: ToolExportOptions = {}): Promis
 export async function exportAnthropicTools(options: ToolExportOptions = {}): Promise<AnthropicTool[]> {
   return toAnthropicTools(await fetchGatewayTools(options));
 }
+
+// ---------------------------------------------------------------------------
+// v1.2.1: dispatchToolCall - execute an OpenAI / Anthropic tool call via the gateway
+// ---------------------------------------------------------------------------
+
+/** Arguments as an object, or the raw JSON string OpenAI returns in `tool_call.function.arguments`. */
+export type ToolCallArguments = Record<string, unknown> | string | null | undefined;
+
+export interface DispatchOptions extends ClientOptions {
+  /** Override the gateway MCP endpoint (default: https://mcp-gateway.usb2bintel.workers.dev/mcp). */
+  gatewayUrl?: string;
+}
+
+function coerceToolArguments(args: ToolCallArguments): Record<string, unknown> {
+  if (args === undefined || args === null || args === "") return {};
+  let value: unknown = args;
+  if (typeof args === "string") {
+    try {
+      value = JSON.parse(args);
+    } catch {
+      throw new UsIntelError("Tool call arguments are not valid JSON", 400, DEFAULT_MCP_GATEWAY_URL);
+    }
+  }
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new UsIntelError("Tool call arguments must be a JSON object", 400, DEFAULT_MCP_GATEWAY_URL);
+  }
+  return value as Record<string, unknown>;
+}
+
+/**
+ * Execute any tool exported by `exportOpenAITools()` / `exportAnthropicTools()` by calling
+ * `tools/call` on the 1-URL MCP Gateway (https://mcp-gateway.usb2bintel.workers.dev/mcp).
+ *
+ * Accepts the tool name plus either a parsed arguments object (Anthropic `tool_use.input`)
+ * or the JSON-string arguments OpenAI returns (`tool_call.function.arguments`).
+ * Returns the parsed tool result (JSON when the tool returns JSON text).
+ */
+export async function dispatchToolCall<T = unknown>(
+  name: string,
+  args: ToolCallArguments = {},
+  options: DispatchOptions = {},
+): Promise<T> {
+  if (typeof name !== "string" || !name.trim()) {
+    throw new UsIntelError("dispatchToolCall requires a tool name", 400, DEFAULT_MCP_GATEWAY_URL);
+  }
+  const parsed = coerceToolArguments(args);
+  const baseUrls = { ...(options.baseUrls ?? {}) };
+  if (options.gatewayUrl) baseUrls.mcpGateway = options.gatewayUrl.replace(/\/mcp\/?$/, "");
+  const client = new UsIntelClient({ ...options, baseUrls });
+  return client.mcpCall<T>(name.trim(), parsed);
+}

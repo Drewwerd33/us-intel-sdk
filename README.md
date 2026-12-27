@@ -67,3 +67,57 @@ anthropic_tools = export_anthropic_tools()
 When the model returns a tool call, execute it with `client.mcpCall(name, args)` / `client.mcp_call(name, args)`.
 
 Exporter smoke tests: `npm run test:tools`.
+
+## Agent Loop Dispatch (v1.2.1)
+
+`dispatchToolCall(name, args)` (TypeScript) and `dispatch_tool_call(name, args)` (Python) execute any exported tool by calling `tools/call` on the 1-URL MCP Gateway (`https://mcp-gateway.usb2bintel.workers.dev/mcp`). `args` can be a parsed object (Anthropic `tool_use.input`) or the JSON string OpenAI returns in `tool_call.function.arguments`.
+
+### OpenAI agent loop (TypeScript)
+
+```ts
+import OpenAI from "openai";
+import { exportOpenAITools, dispatchToolCall } from "./ts/index.ts";
+
+const openai = new OpenAI();
+const tools = await exportOpenAITools();
+const messages: any[] = [{ role: "user", content: "Decode VIN 1HGCM82633A004352 and show USD to EUR." }];
+
+for (;;) {
+  const res = await openai.chat.completions.create({ model: "gpt-4.1-mini", messages, tools });
+  const msg = res.choices[0].message;
+  messages.push(msg);
+  if (!msg.tool_calls?.length) { console.log(msg.content); break; }
+  for (const call of msg.tool_calls) {
+    if (call.type !== "function") continue;
+    const result = await dispatchToolCall(call.function.name, call.function.arguments); // JSON string OK
+    messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(result) });
+  }
+}
+```
+
+### Anthropic agent loop (Python)
+
+```python
+import json
+import anthropic
+from us_intel_sdk import export_anthropic_tools, dispatch_tool_call
+
+client = anthropic.Anthropic()
+tools = export_anthropic_tools()
+messages = [{"role": "user", "content": "Any USGS earthquakes above M4.5 this week?"}]
+
+while True:
+    resp = client.messages.create(model="claude-sonnet-4-5", max_tokens=1024, messages=messages, tools=tools)
+    messages.append({"role": "assistant", "content": resp.content})
+    calls = [b for b in resp.content if b.type == "tool_use"]
+    if not calls:
+        print("".join(b.text for b in resp.content if b.type == "text"))
+        break
+    results = []
+    for call in calls:
+        out = dispatch_tool_call(call.name, call.input)
+        results.append({"type": "tool_result", "tool_use_id": call.id, "content": json.dumps(out)})
+    messages.append({"role": "user", "content": results})
+```
+
+Dispatch smoke tests (live, 4 backing Workers per language): `npm run test:dispatch` (also part of `npm test`).
