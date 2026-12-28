@@ -13,6 +13,77 @@ Zero-dependency TypeScript (native `fetch`) and Python 3 (stdlib `urllib.request
 | `transportEnergy` / `transport_energy` | `us-transport-energy-intel-api.usb2bintel.workers.dev` | NHTSA Recalls & VIN Decoder, FAA NAS Airport Status, Live ADS-B Flights, NOAA SWPC Space Weather |
 | `mcpCall()` / `mcp_call()` | `mcp-gateway.usb2bintel.workers.dev/mcp` | Single-URL Streamable HTTP MCP Gateway routing to all 45 live tools |
 
+## Use the MCP Gateway in Cursor, Claude Desktop & VS Code
+
+The **US Public Data Intel MCP Gateway** is one remote Streamable HTTP endpoint that exposes all **45 tools** across the 8 Workers: SEC EDGAR filings (8-K, Form D, 13F, Form 4 insider trades), USASpending federal contracts, US Treasury debt & rates, FDIC banks, SEC XBRL financials, DOJ / CFPB / CPSC / FDA enforcement, Federal Register rules, PubMed, ClinicalTrials.gov, CMS NPI providers, NIST NVD CVEs, npm / PyPI / crates.io / Docker Hub, NOAA weather alerts, USGS earthquakes, FEMA disasters, US Census geocoding, NHTSA recalls & VIN decoding, FAA airport status, live flights, NOAA space weather, openFDA food safety, and more. No API key is required.
+
+**Endpoint:** `https://mcp-gateway.usb2bintel.workers.dev/mcp`
+
+### Cursor
+
+Add to `.cursor/mcp.json` in your project (or `~/.cursor/mcp.json` for all projects):
+
+```json
+{
+  "mcpServers": {
+    "us-intel-gateway": {
+      "url": "https://mcp-gateway.usb2bintel.workers.dev/mcp"
+    }
+  }
+}
+```
+
+### Claude Desktop
+
+Claude Desktop launches remote servers through the [`mcp-remote`](https://www.npmjs.com/package/mcp-remote) bridge (needs Node.js). Add to `claude_desktop_config.json` (**Settings → Developer → Edit Config**), then restart Claude Desktop:
+
+```json
+{
+  "mcpServers": {
+    "us-intel-gateway": {
+      "command": "npx",
+      "args": ["-y", "mcp-remote", "https://mcp-gateway.usb2bintel.workers.dev/mcp"]
+    }
+  }
+}
+```
+
+### VS Code (GitHub Copilot agent mode)
+
+Add to `.vscode/mcp.json` in your workspace (or run **MCP: Open User Configuration**):
+
+```json
+{
+  "servers": {
+    "us-intel-gateway": {
+      "type": "http",
+      "url": "https://mcp-gateway.usb2bintel.workers.dev/mcp"
+    }
+  }
+}
+```
+
+Quick check that the endpoint is live:
+
+```bash
+curl -s https://mcp-gateway.usb2bintel.workers.dev/mcp \
+  -H 'content-type: application/json' \
+  -H 'accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}'
+```
+
+## Need high-volume REST API access?
+
+The MCP Gateway and the Workers above are free and keyless for interactive and light use. For production REST integrations with higher monthly quotas, usage dashboards, and API-key management, use the **[US Corporate and Gov Intel API on RapidAPI](https://rapidapi.com/usb2bintel/api/us-corporate-and-gov-intel2)**:
+
+| Plan | Price | Requests / month |
+|---|---|---|
+| Basic | $0/mo | 100 |
+| Pro | $9/mo | 5,000 |
+| Ultra | $29/mo | 25,000 |
+
+Prefer to explore first? The **[US Public Data Intel Hub](https://intel-hub.usb2bintel.workers.dev/)** has live docs, a Try-It panel, and a health dashboard for every API.
+
 ## TypeScript Quickstart (Node 20+ / Deno / Bun / Workers)
 
 ```ts
